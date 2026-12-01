@@ -22,3 +22,17 @@ output/
 # Archivos de sistema
 .DS_Store
 Thumbs.db
+
+# Registros y sesiones locales
+logs/
+sessions/
+
+# Resultados locales de evaluaciones
+eval/results.json
+
+# Archivos de entorno adicionales
+.env.*
+!.env.example
+
+# Archivos de respaldo
+*.bak

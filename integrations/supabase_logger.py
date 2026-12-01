@@ -52,6 +52,7 @@ def insertar_tabla(tabla: str, filas: List[Dict[str, Any]]) -> int:
         json=filas,
         timeout=30,
     )
+    print("Respuesta Supabase:", respuesta.text)
     respuesta.raise_for_status()
     return len(filas)
 

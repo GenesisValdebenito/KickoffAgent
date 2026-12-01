@@ -5,93 +5,158 @@
       "parameters": {
         "rule": {
           "interval": [
-            { "field": "minutes", "minutesInterval": 60 }
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
           ]
         }
       },
-      "id": "11111111-1111-4111-8111-111111111111",
+      "id": "eb4f37fe-0362-4c05-b64a-7c3c62e679ff",
       "name": "Cada 60 minutos",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [240, 300]
+      "position": [
+        0,
+        0
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.KICKOFF_API_URL }}/eval",
-        "sendQueryParameters": true,
-        "specifyQueryParameters": true,
-        "queryParameters": {
-          "parameters": [
-            { "name": "limite", "value": "15" }
-          ]
-        },
-        "options": { "timeout": 900000 }
+        "url": "=http://host.docker.internal:8000/eval?limite=3",
+        "options": {
+          "timeout": 900000
+        }
       },
-      "id": "22222222-2222-4222-8222-222222222222",
+      "id": "e657969f-dc58-46d1-9aea-db3c00fb1c91",
       "name": "POST /eval",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 300]
+      "position": [
+        224,
+        0
+      ]
     },
     {
       "parameters": {
         "jsCode": "const r = $input.first().json;\nconst resumen = { ...r };\ndelete resumen.resultados;\nreturn [{\n  json: {\n    fecha: r.timestamp || new Date().toISOString(),\n    resumen: resumen,\n    detalle: r.resultados || []\n  }\n}];"
       },
-      "id": "33333333-3333-4333-8333-333333333333",
+      "id": "59c9002a-9c14-4f5b-a1cd-e136e42d31f4",
       "name": "Preparar fila evals",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [680, 300]
+      "position": [
+        448,
+        0
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.SUPABASE_URL }}/rest/v1/evals",
+        "url": "=https://zwnogklttycwqdzbutxt.supabase.co/rest/v1/evals",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_KEY }}" },
-            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_KEY }}" },
-            { "name": "Prefer", "value": "return=minimal" }
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_KEY }}"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
-        "options": { "timeout": 30000 }
+        "options": {
+          "timeout": 30000
+        }
       },
-      "id": "44444444-4444-4444-8444-444444444444",
+      "id": "8b6c8998-cd83-4b32-901a-d6e076330464",
       "name": "Insertar en Supabase",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [900, 300]
+      "position": [
+        656,
+        0
+      ]
     },
     {
       "parameters": {},
-      "id": "55555555-5555-4555-8555-555555555555",
+      "id": "05817ce5-7eea-4498-9f70-f8ee5c61eac2",
       "name": "Fin",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
-      "position": [1120, 300]
+      "position": [
+        880,
+        0
+      ]
     }
   ],
+  "pinData": {},
   "connections": {
     "Cada 60 minutos": {
-      "main": [[{ "node": "POST /eval", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "POST /eval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "POST /eval": {
-      "main": [[{ "node": "Preparar fila evals", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Preparar fila evals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Preparar fila evals": {
-      "main": [[{ "node": "Insertar en Supabase", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Insertar en Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Insertar en Supabase": {
-      "main": [[{ "node": "Fin", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Fin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": false,
-  "settings": { "executionOrder": "v1" },
-  "versionId": "1",
-  "meta": {}
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8b37b80d-bf79-4cc3-9774-34683ab33905",
+  "meta": {
+    "instanceId": "d96db984fcd3957def8ed215250b14ce510ddd4da321d80ccf13a41b92ef3712"
+  },
+  "nodeGroups": [],
+  "id": "XwXH16cuIWgwE9m0",
+  "tags": []
 }

@@ -28,6 +28,8 @@ from src.kickoff_agent import (  # noqa: E402
     invocar_agente_seguro,
 )
 from observability.logger import leer_logs  # noqa: E402
+from observability.telemetry import configurar_telemetria
+from opentelemetry import trace
 from observability.metrics import summarize_usage  # noqa: E402
 from guardrails.guardrails import (  # noqa: E402
     entrada_bloqueada,
@@ -41,6 +43,8 @@ app = FastAPI(
     version="1.0.0",
 )
 
+configurar_telemetria()
+tracer = trace.get_tracer("kickoff-agent")
 
 class AskRequest(BaseModel):
     pregunta: str
@@ -81,9 +85,13 @@ def health():
 @app.post("/ask", response_model=AskResponse)
 def ask(solicitud: AskRequest):
     if agent_executor is None:
-        raise HTTPException(status_code=503, detail="Agente sin inicializar. Configura una API key válida.")
+        raise HTTPException(
+            status_code=503,
+            detail="Agente sin inicializar. Configura una API key válida."
+        )
 
     guardrails_entrada = validar_entrada(solicitud.pregunta)
+
     if entrada_bloqueada(guardrails_entrada):
         raise HTTPException(
             status_code=400,
@@ -91,11 +99,17 @@ def ask(solicitud: AskRequest):
         )
 
     thread_id = solicitud.thread_id or f"api_{uuid.uuid4().hex[:8]}"
-    resultado = invocar_agente_seguro(
-        {"messages": [("user", solicitud.pregunta)]},
-        config={"configurable": {"thread_id": thread_id}},
-    )
+
+    with tracer.start_as_current_span("kickoff-agent.ask") as span:
+        span.set_attribute("agent.thread_id", thread_id)
+
+        resultado = invocar_agente_seguro(
+            {"messages": [("user", solicitud.pregunta)]},
+            config={"configurable": {"thread_id": thread_id}},
+        )
+
     respuesta = resultado["messages"][-1].content
+
     return {
         "respuesta": respuesta,
         "thread_id": thread_id,

@@ -15,8 +15,8 @@ services:
       - SUPABASE_DB_USER=${SUPABASE_DB_USER:-postgres}
       - SUPABASE_DB_PASSWORD=${SUPABASE_DB_PASSWORD:-}
     volumes:
-      - ./provisioning/datasources:/etc/grafana/provisioning/datasources
-      - ./provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./provisioning/datasources/datasources.yml:/otel-lgtm/grafana/conf/provisioning/datasources/kickoff-datasources.yml
+      - ./provisioning/dashboards/dashboards.yml:/otel-lgtm/grafana/conf/provisioning/dashboards/kickoff-dashboards.yml
       - ./dashboards:/var/lib/grafana/dashboards
       - lgtm_data:/var/lib/grafana
 

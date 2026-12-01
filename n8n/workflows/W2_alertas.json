@@ -5,58 +5,84 @@
       "parameters": {
         "rule": {
           "interval": [
-            { "field": "minutes", "minutesInterval": 15 }
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
           ]
         }
       },
-      "id": "a1111111-1111-4111-8111-111111111111",
+      "id": "f1023d65-0224-4b51-8698-0250af735ee6",
       "name": "Cada 15 minutos",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [240, 300]
+      "position": [
+        0,
+        96
+      ]
     },
     {
       "parameters": {
-        "method": "GET",
-        "url": "={{ $env.KICKOFF_API_URL }}/metrics",
-        "options": { "timeout": 30000 }
+        "url": "=http://host.docker.internal:8000/metrics",
+        "options": {
+          "timeout": 30000
+        }
       },
-      "id": "a2222222-2222-4222-8222-222222222222",
+      "id": "d5081870-cd0a-4451-b4d7-fb86f46f48b9",
       "name": "GET /metrics",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 300]
+      "position": [
+        224,
+        96
+      ]
     },
     {
       "parameters": {
         "jsCode": "const m = $input.first().json;\nconst limiteError = Number($env.UMBRAL_TASA_ERROR || 0.1);\nconst limiteP95 = Number($env.UMBRAL_P95_MS || 30000);\nconst alertas = [];\nif (m.tasa_error > limiteError) alertas.push(`Tasa de error ${m.tasa_error} supera ${limiteError}`);\nif (m.latencia_p95_ms > limiteP95) alertas.push(`p95 ${m.latencia_p95_ms} ms supera ${limiteP95} ms`);\nreturn [{ json: {\n  debe_alertar: alertas.length > 0,\n  mensaje: alertas.length > 0 ? `KickoffAgent ALERTA: ${alertas.join(' | ')}` : 'Sin anomalías',\n  metricas: m,\n  alertas: alertas\n}}];"
       },
-      "id": "a3333333-3333-4333-8333-333333333333",
+      "id": "4d9e9b8c-1f4c-4c0b-a9f9-033f9bf8a614",
       "name": "Evaluar umbrales",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [680, 300]
+      "position": [
+        448,
+        96
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "version": 2 },
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
           "conditions": [
             {
               "id": "condicion_alerta",
               "leftValue": "={{ $json.debe_alertar }}",
               "rightValue": true,
-              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
             }
-          ]
+          ],
+          "combinator": "and"
         },
         "options": {}
       },
-      "id": "a4444444-4444-4444-8444-444444444444",
+      "id": "250def3d-e905-4b54-b2ac-0674b570f441",
       "name": "¿Hay anomalía?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [900, 300]
+      "position": [
+        656,
+        96
+      ]
     },
     {
       "parameters": {
@@ -65,42 +91,95 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ chat_id: $env.TELEGRAM_CHAT_ID, text: $json.mensaje }) }}",
-        "options": { "timeout": 30000 }
+        "options": {
+          "timeout": 30000
+        }
       },
-      "id": "a5555555-5555-4555-8555-555555555555",
+      "id": "abd29b9d-fad2-4b1b-9e89-a61b2bd5fd9d",
       "name": "Enviar Telegram",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1120, 200]
+      "position": [
+        880,
+        0
+      ]
     },
     {
       "parameters": {},
-      "id": "a6666666-6666-4666-8666-666666666666",
+      "id": "780e15c6-071a-4234-8a9a-eb3cb71223fe",
       "name": "Sin alerta",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
-      "position": [1120, 400]
+      "position": [
+        880,
+        208
+      ]
     }
   ],
+  "pinData": {},
   "connections": {
     "Cada 15 minutos": {
-      "main": [[{ "node": "GET /metrics", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "GET /metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "GET /metrics": {
-      "main": [[{ "node": "Evaluar umbrales", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Evaluar umbrales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Evaluar umbrales": {
-      "main": [[{ "node": "¿Hay anomalía?", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "¿Hay anomalía?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "¿Hay anomalía?": {
       "main": [
-        [{ "node": "Enviar Telegram", "type": "main", "index": 0 }],
-        [{ "node": "Sin alerta", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Enviar Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sin alerta",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
-  "active": false,
-  "settings": { "executionOrder": "v1" },
-  "versionId": "1",
-  "meta": {}
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "56905f36-6cac-4e02-855f-b5fe5aebb8ed",
+  "meta": {
+    "instanceId": "d96db984fcd3957def8ed215250b14ce510ddd4da321d80ccf13a41b92ef3712"
+  },
+  "nodeGroups": [],
+  "id": "MFKUorJ4x8kWF3oY",
+  "tags": []
 }
