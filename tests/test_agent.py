@@ -49,7 +49,7 @@ def test_herramienta_financiera_van_negativo():
 
 def test_recuperacion_semantica_rag():
     """Valida que el vectorstore y el retriever recuperen documentos con metadatos."""
-    vs = inicializar_vectorstore()
+    vs = inicializar_vectorstore(demo=True)
     retriever = vs.as_retriever(search_kwargs={"k": 2})
     docs = retriever.invoke("OAuth2 autenticacion")
     
@@ -57,8 +57,11 @@ def test_recuperacion_semantica_rag():
     assert any("OAuth2" in d.page_content for d in docs)
     assert any(d.metadata.get("source") for d in docs)
 
-def test_consultar_documentacion_tool():
-    """Valida la ejecución de la Tool que expone el agente."""
+def test_consultar_documentacion_tool(monkeypatch):
+    """Valida la ejecución de la Tool con un índice de demostración explícito."""
+    import src.kickoff_agent as modulo
+    indice_demo = inicializar_vectorstore(demo=True)
+    monkeypatch.setattr(modulo, "retriever", indice_demo.as_retriever(search_kwargs={"k": 4}))
     salida = consultar_documentacion_proyecto.invoke({"consulta": "presupuesto limite"})
     assert "Fuente:" in salida
     assert "12.000.000" in salida
