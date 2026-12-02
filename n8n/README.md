@@ -1,65 +1,49 @@
-# n8n — capa de automatización
+# Integración n8n de KickoffAgent
 
-n8n **no reemplaza al agente**. LangGraph sigue siendo el orquestador del razonamiento. n8n automatiza el ciclo de observabilidad: ejecuta evaluaciones, carga datos en Supabase y dispara alertas.
+Los workflows son **plantillas versionadas**: actualizar los workflows ya importados manualmente o volver a importarlos tras revisar las conexiones. Los JSON del repositorio no modifican automáticamente la instancia activa.
 
-## Levantar n8n
+## Requisitos
+- API FastAPI en una red accesible desde n8n, con `KICKOFF_API_KEY` aleatoria y suficientemente larga.
+- El mismo valor de `KICKOFF_API_KEY` configurado en n8n como secreto del servidor. **No usarlo en JavaScript público**. Los nodos HTTP envían `X-API-Key`.
+- `KICKOFF_API_URL`, por defecto `http://host.docker.internal:8000`.
+- Para Supabase: `SUPABASE_URL` y `SUPABASE_SERVICE_KEY` (solo servidor). Revisar el SQL y la ausencia de duplicados antes de aplicar `supabase/schema.sql`.
+- Para alertas: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `UMBRAL_TASA_ERROR`, `UMBRAL_P95_MS`.
 
-```bash
-docker run -d --name n8n \
-  -p 5678:5678 \
-  -v n8n_data:/home/node/.n8n \
-  -e N8N_BASIC_AUTH_ACTIVE=true \
-  -e N8N_BASIC_AUTH_USER=admin \
-  -e N8N_BASIC_AUTH_PASSWORD=cambiar_clave \
-  -e KICKOFF_API_URL=http://host.docker.internal:8000 \
-  -e SUPABASE_URL=https://TU_PROYECTO.supabase.co \
-  -e SUPABASE_SERVICE_KEY=TU_SERVICE_ROLE_KEY \
-  -e UMBRAL_TASA_ERROR=0.1 \
-  -e UMBRAL_P95_MS=30000 \
-  -e TELEGRAM_BOT_TOKEN=TU_TOKEN \
-  -e TELEGRAM_CHAT_ID=TU_CHAT_ID \
-  docker.n8n.io/n8nio/n8n
-```
-
-En Linux, reemplazar `host.docker.internal` por `172.17.0.1` o usar `--network host`.
-
-UI: `http://localhost:5678`.
-
-También está `docker-compose.yml` con la misma configuración:
+## Iniciar
+Configurar las variables en un archivo de entorno **fuera del repositorio** y ejecutar:
 
 ```bash
-docker compose -f n8n/docker-compose.yml up -d
+docker compose --env-file .env -f n8n/docker-compose.yml up -d
 ```
 
-## Importar los workflows
+El archivo `n8n/docker-compose.yml` exporta al contenedor las variables necesarias para los nodos. Restringir acceso a la interfaz de administración de n8n y configurar autenticación propia de la versión instalada; no depender de una contraseña de ejemplo.
 
-En la UI: `Workflows → Import from File` y seleccionar cada JSON de `n8n/workflows/`. Quedan en estado inactivo. Activarlos con el toggle cuando la API y Supabase estén disponibles.
+## Workflows
+| Archivo | Frecuencia | Función | Requisito |
+| --- | --- | --- | --- |
+| `W1_eval_loop.json` | 6 horas | Evalúa dataset y carga resultados | **Solo entorno DEMO**, `KICKOFF_DEMO_MODE=true` en la API y proveedor LLM configurado |
+| `W2_alertas.json` | 15 minutos | Consulta métricas y envía Telegram | Credenciales de API y Telegram |
+| `W3_carga_logs.json` | 30 minutos | Carga eventos en Supabase | API autenticada, service role privada y índice único en `logs.trace_id` |
 
-| Workflow | Trigger | Flujo | Indicador |
-|---|---|---|---|
-| `W1_eval_loop.json` | Cada 60 min | `POST /eval` → prepara resumen → inserta en `evals` | IE3, IE6, IE7 |
-| `W2_alertas.json` | Cada 15 min | `GET /metrics` → evalúa umbrales → Telegram si supera | IE3, IE4, IE7 |
-| `W3_carga_logs.json` | Cada 30 min | `GET /logs` → mapea eventos → inserta en `logs` | IE4 |
+Los JSON se entregan con `active=false` para evitar ejecuciones prematuras. **No activar W1 en producción**: las evaluaciones actuales usan un dataset sintético. Activar W2/W3 solo tras comprobar que las conexiones y permisos funcionan.
 
-## Variables de entorno
+La combinación `on_conflict=trace_id` de W3 exige índice único en esa columna. Para instalaciones existentes, este diagnóstico detecta conflictos antes de aplicar el esquema:
 
-| Variable | Uso |
-|---|---|
-| `KICKOFF_API_URL` | Base de la FastAPI, sin barra final |
-| `SUPABASE_URL` | URL del proyecto Supabase |
-| `SUPABASE_SERVICE_KEY` | Service role key, bypassa RLS |
-| `UMBRAL_TASA_ERROR` | Tasa de error que dispara alerta, por defecto 0.1 |
-| `UMBRAL_P95_MS` | Latencia p95 que dispara alerta, por defecto 30000 |
-| `TELEGRAM_BOT_TOKEN` | Token del bot para W2 |
-| `TELEGRAM_CHAT_ID` | Chat destino de W2 |
+```sql
+select trace_id, count(*)
+from public.logs
+where trace_id is not null
+group by trace_id
+having count(*) > 1;
+```
 
-## Verificación manual
+Si hay duplicados, **no** ejecutar migraciones destructivas automáticamente; decidir una política de conservación y deduplicación. Si la carga se ejecuta varias veces, el índice evita registros duplicados por `trace_id`.
 
+## Comprobación
 ```bash
 curl http://localhost:8000/health
-curl http://localhost:8000/metrics
-curl "http://localhost:8000/logs?limite=5"
-curl -X POST "http://localhost:8000/eval?limite=5"
+curl -H "X-API-Key: TU_CLAVE" http://localhost:8000/metrics
+curl -H "X-API-Key: TU_CLAVE" "http://localhost:8000/logs?limite=5"
 ```
 
-Si W3 no inserta, revisar que `supabase/schema.sql` se haya ejecutado y que la service key tenga permisos de inserción.
+El endpoint `POST /eval` solo debe ejecutarse con `KICKOFF_DEMO_MODE=true` en un entorno de evaluación. Evitar enviar logs históricos o resultados reales a un proyecto Supabase equivocado. Las políticas RLS y los grants deben verificarse en el proyecto **correcto** antes de cualquier cambio.

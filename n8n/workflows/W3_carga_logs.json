@@ -23,9 +23,18 @@
     },
     {
       "parameters": {
-        "url": "=http://host.docker.internal:8000/logs",
+        "url": "={{ $env.KICKOFF_API_URL.replace(/\\/$/, '') + '/logs' }}",
         "options": {
           "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.KICKOFF_API_KEY }}"
+            }
+          ]
         }
       },
       "id": "af1fb4cf-365f-459d-8872-cf9e4848fe65",
@@ -53,7 +62,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://zwnogklttycwqdzbutxt.supabase.co/rest/v1/logs?on_conflict=trace_id",
+        "url": "={{ $env.SUPABASE_URL.replace(/\\/$/, '') + '/rest/v1/logs?on_conflict=trace_id' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -146,7 +155,7 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"

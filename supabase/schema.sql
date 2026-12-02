@@ -37,6 +37,10 @@ create table if not exists public.metricas (
   rutas jsonb default '{}'::jsonb
 );
 
+-- Necesario para W3: on_conflict=trace_id requiere una restricción UNIQUE.
+-- En instalaciones existentes, revisar y resolver registros duplicados ANTES de aplicar.
+create unique index if not exists logs_trace_id_unique on public.logs (trace_id);
+
 alter table public.logs enable row level security;
 alter table public.evals enable row level security;
 alter table public.metricas enable row level security;
