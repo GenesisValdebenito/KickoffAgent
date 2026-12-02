@@ -150,13 +150,13 @@ def inicializar_vectorstore(pdf_paths: Optional[List[str]] = None, demo: bool = 
                              "Presupuesto límite de inversión inicial: $12.000.000 CLP. "
                              "Proyección de ahorro anual: Año 1: $4.500.000, Año 2: $5.000.000, Año 3: $6.200.000. "
                              "Tasa de descuento exigida por gerencia: 10%.",
-                metadata={"source": "Acta_Reunion_01.pdf", "fase": "finanzas"}
+                metadata={"source": "Acta_Reunion_01.pdf", "fase": "finanzas", "demo": True}
             ),
             Document(
                 page_content="Especificación Técnica IEEE 830: RF-01: El sistema debe autenticar usuarios mediante OAuth2. "
                              "RF-02: El sistema debe generar reportes exportables en formato PDF y Excel en menos de 3 segundos. "
                              "RNF-01: La disponibilidad del servicio debe ser 99.9% en horario hábil.",
-                metadata={"source": "Especificacion_IEEE830.pdf", "fase": "requerimientos"}
+                metadata={"source": "Especificacion_IEEE830.pdf", "fase": "requerimientos", "demo": True}
             )
         ]
         
@@ -171,6 +171,8 @@ def inicializar_vectorstore(pdf_paths: Optional[List[str]] = None, demo: bool = 
 
 vector_db = inicializar_vectorstore(demo=os.getenv("KICKOFF_DEMO_MODE", "").lower() == "true")
 retriever = vector_db.as_retriever(search_kwargs={"k": 4})
+if os.getenv("KICKOFF_DEMO_MODE", "").lower() == "true":
+    DOCUMENTOS_REGISTRADOS = ["DEMO: Acta_Reunion_01.pdf", "DEMO: Especificacion_IEEE830.pdf"]
 
 def agregar_documento_al_agente(ruta: Union[str, Path]) -> int:
     """Indexa dinámicamente un documento o directorio en el vectorstore activo."""
@@ -212,6 +214,8 @@ def consultar_documentacion_proyecto(consulta: str) -> str:
         fuente = Path(str(d.metadata.get("source") or "Fuente desconocida")).name
         pagina = d.metadata.get("page")
         cita = f"{fuente}, Pág. {pagina + 1}" if isinstance(pagina, int) and pagina >= 0 else fuente
+        if d.metadata.get("demo"):
+            cita += " [DATOS DE DEMOSTRACIÓN]"
         clave = (cita, texto)
         if clave in vistos:
             continue
