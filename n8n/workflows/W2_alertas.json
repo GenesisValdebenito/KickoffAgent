@@ -23,9 +23,18 @@
     },
     {
       "parameters": {
-        "url": "=http://host.docker.internal:8000/metrics",
+        "url": "={{ $env.KICKOFF_API_URL.replace(/\\/$/, '') + '/metrics' }}",
         "options": {
           "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.KICKOFF_API_KEY }}"
+            }
+          ]
         }
       },
       "id": "d5081870-cd0a-4451-b4d7-fb86f46f48b9",
@@ -170,7 +179,7 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
