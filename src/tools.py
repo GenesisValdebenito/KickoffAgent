@@ -4,6 +4,7 @@ persistencia documental y gestión de notas conforme al estándar de LangChain/L
 """
 
 from pathlib import Path
+import math
 from typing import List, Optional
 import numpy_financial as npf
 from pydantic import BaseModel, Field
@@ -70,16 +71,27 @@ def calcular_metricas_financieras(
     """Calcula determinísticamente el VAN (NPV), TIR (IRR), ROI y Período de Recuperación (PRI).
     Úsalo obligatoriamente siempre que se requiera evaluar la viabilidad financiera de un proyecto."""
     
+    # Rechazar entradas inválidas antes de llamar a numpy-financial.
+    if not math.isfinite(inversion_inicial) or inversion_inicial <= 0:
+        raise ValueError("La inversión inicial debe ser un número finito mayor que cero.")
+    if not flujos_caja or any(not math.isfinite(f) for f in flujos_caja):
+        raise ValueError("Los flujos de caja deben ser una lista no vacía de números finitos.")
+    if not math.isfinite(tasa_descuento) or tasa_descuento <= -1:
+        raise ValueError("La tasa de descuento debe ser finita y mayor que -1.")
+
     # Serie de flujo de fondos con el egreso inicial en negativo
     cash_flows = [-abs(inversion_inicial)] + flujos_caja
     
     # 1. VAN (Valor Actual Neto)
     van = npf.npv(tasa_descuento, cash_flows)
     
+    if not math.isfinite(float(van)):
+        raise ValueError("No fue posible calcular un VAN finito con estos datos.")
+
     # 2. TIR (Tasa Interna de Retorno)
     try:
         tir = npf.irr(cash_flows)
-        tir_pct = f"{round(tir * 100, 2)}%" if tir is not None else "No calculable"
+        tir_pct = f"{round(float(tir) * 100, 2)}%" if tir is not None and math.isfinite(float(tir)) else "No calculable"
     except Exception:
         tir_pct = "No convergente"
 
@@ -90,10 +102,13 @@ def calcular_metricas_financieras(
     # 4. Periodo de Recuperación de Inversión (PRI) no descontado
     acumulado = -abs(inversion_inicial)
     pri_periodos = "Supera el horizonte evaluado"
+    pri_fraccionario = None
     for i, f in enumerate(flujos_caja, start=1):
+        anterior = acumulado
         acumulado += f
         if acumulado >= 0:
             pri_periodos = f"{i} periodos"
+            pri_fraccionario = round(i - 1 + (-anterior / f), 4)
             break
 
     return {
@@ -102,6 +117,7 @@ def calcular_metricas_financieras(
         "tir": tir_pct,
         "roi_porcentual": f"{round(roi, 2)}%",
         "pri_estimado": pri_periodos,
+        "pri_fraccionario": pri_fraccionario,
         "conclusion_tecnica": (
             "Proyecto Financieramente Viable (VAN > 0)" if van > 0 
             else "Proyecto No Viable según criterio de VAN (VAN <= 0)"
