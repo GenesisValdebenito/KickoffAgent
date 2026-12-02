@@ -13,7 +13,7 @@
         }
       },
       "id": "eb4f37fe-0362-4c05-b64a-7c3c62e679ff",
-      "name": "Cada 60 minutos",
+      "name": "Cada 6 horas",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -24,9 +24,18 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=http://host.docker.internal:8000/eval?limite=3",
+        "url": "={{ $env.KICKOFF_API_URL.replace(/\\/$/, '') + '/eval?limite=3' }}",
         "options": {
           "timeout": 900000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.KICKOFF_API_KEY }}"
+            }
+          ]
         }
       },
       "id": "e657969f-dc58-46d1-9aea-db3c00fb1c91",
@@ -54,7 +63,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://zwnogklttycwqdzbutxt.supabase.co/rest/v1/evals",
+        "url": "={{ $env.SUPABASE_URL.replace(/\\/$/, '') + '/rest/v1/evals' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -102,17 +111,6 @@
   ],
   "pinData": {},
   "connections": {
-    "Cada 60 minutos": {
-      "main": [
-        [
-          {
-            "node": "POST /eval",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "POST /eval": {
       "main": [
         [
@@ -145,9 +143,20 @@
           }
         ]
       ]
+    },
+    "Cada 6 horas": {
+      "main": [
+        [
+          {
+            "node": "POST /eval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
