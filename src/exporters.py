@@ -529,7 +529,7 @@ def exportar_informe_multiformato(
     if not nombre_base or nombre_base != Path(nombre_base).name:
         raise ValueError("El nombre del informe debe ser un archivo, no una ruta.")
     clean_stem = Path(nombre_base).stem
-    if not re.fullmatch(r"[\\w-]{1,100}", clean_stem):
+    if not re.fullmatch(r"[\w-]{1,100}", clean_stem):
         raise ValueError("Nombre del informe no permitido.")
     directorio_salida.mkdir(parents=True, exist_ok=True)
     for extension in (".md", ".docx", ".pdf"):
