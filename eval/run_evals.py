@@ -238,6 +238,12 @@ def ejecutar_evaluacion(
     casos_ids: Optional[List[str]] = None,
     fusionar: bool = False,
 ) -> Dict[str, Any]:
+    # El dataset estándar contiene cifras y documentos de ejemplo, no hechos reales.
+    if os.getenv("KICKOFF_DEMO_MODE", "").lower() != "true":
+        raise RuntimeError(
+            "El dataset estándar requiere KICKOFF_DEMO_MODE=true para "
+            "habilitar explícitamente los documentos ficticios."
+        )
     juez = crear_juez()
     todos = cargar_dataset()
     casos = todos

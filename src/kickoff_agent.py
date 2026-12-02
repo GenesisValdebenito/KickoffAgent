@@ -1,5 +1,6 @@
 import os
 import sys
+import uuid
 from pathlib import Path
 
 # Configurar salida estándar a UTF-8 para evitar errores de codificación en Windows (cp1252)
@@ -86,7 +87,7 @@ load_dotenv(dotenv_path=ENV_PATH)
 
 embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
 
-DOCUMENTOS_REGISTRADOS: List[str] = ["Acta_Reunion_01.pdf", "Especificacion_IEEE830.pdf"]
+DOCUMENTOS_REGISTRADOS: List[str] = []
 
 def cargar_documentos_desde_ruta(ruta: Union[str, Path]) -> list:
     """Carga documentos desde una ruta de archivo o directorio.
@@ -128,7 +129,7 @@ def cargar_documentos_desde_ruta(ruta: Union[str, Path]) -> list:
 
     return documentos_cargados
 
-def inicializar_vectorstore(pdf_paths: Optional[List[str]] = None) -> Chroma:
+def inicializar_vectorstore(pdf_paths: Optional[List[str]] = None, demo: bool = False) -> Chroma:
     """Carga documentos, aplica chunking con solapamiento y genera el Vector Store."""
     docs = []
     
@@ -142,7 +143,7 @@ def inicializar_vectorstore(pdf_paths: Optional[List[str]] = None) -> Chroma:
         separators=["\n## ", "\n### ", "\n\n", "\n", " "]
     )
     
-    if not docs:
+    if not docs and demo:
         from langchain_core.documents import Document
         docs = [
             Document(
@@ -150,26 +151,29 @@ def inicializar_vectorstore(pdf_paths: Optional[List[str]] = None) -> Chroma:
                              "Presupuesto límite de inversión inicial: $12.000.000 CLP. "
                              "Proyección de ahorro anual: Año 1: $4.500.000, Año 2: $5.000.000, Año 3: $6.200.000. "
                              "Tasa de descuento exigida por gerencia: 10%.",
-                metadata={"source": "Acta_Reunion_01.pdf", "fase": "finanzas"}
+                metadata={"source": "Acta_Reunion_01.pdf", "fase": "finanzas", "demo": True}
             ),
             Document(
                 page_content="Especificación Técnica IEEE 830: RF-01: El sistema debe autenticar usuarios mediante OAuth2. "
                              "RF-02: El sistema debe generar reportes exportables en formato PDF y Excel en menos de 3 segundos. "
                              "RNF-01: La disponibilidad del servicio debe ser 99.9% en horario hábil.",
-                metadata={"source": "Especificacion_IEEE830.pdf", "fase": "requerimientos"}
+                metadata={"source": "Especificacion_IEEE830.pdf", "fase": "requerimientos", "demo": True}
             )
         ]
         
-    chunks = text_splitter.split_documents(docs)
-    vectorstore = Chroma.from_documents(
-        documents=chunks,
-        embedding=embeddings,
-        collection_name="kickoff_agent_knowledge"
+    # Por defecto se inicia vacío: solo documentos realmente aportados son evidencia.
+    vectorstore = Chroma(
+        collection_name=f"kickoff_agent_knowledge_{uuid.uuid4().hex[:12]}",
+        embedding_function=embeddings,
     )
+    if docs:
+        vectorstore.add_documents(text_splitter.split_documents(docs))
     return vectorstore
 
-vector_db = inicializar_vectorstore()
+vector_db = inicializar_vectorstore(demo=os.getenv("KICKOFF_DEMO_MODE", "").lower() == "true")
 retriever = vector_db.as_retriever(search_kwargs={"k": 4})
+if os.getenv("KICKOFF_DEMO_MODE", "").lower() == "true":
+    DOCUMENTOS_REGISTRADOS = ["DEMO: Acta_Reunion_01.pdf", "DEMO: Especificacion_IEEE830.pdf"]
 
 def agregar_documento_al_agente(ruta: Union[str, Path]) -> int:
     """Indexa dinámicamente un documento o directorio en el vectorstore activo."""
@@ -203,14 +207,23 @@ def consultar_documentacion_proyecto(consulta: str) -> str:
         return "No se encontró información relevante en los documentos del proyecto."
     
     resultado = []
+    vistos = set()
     for d in docs:
-        fuente = d.metadata.get("source", "Desconocida")
-        pagina = d.metadata.get("page", None)
-        header = f"--- Fuente: {Path(fuente).name}" + (f" (Pág. {pagina + 1})" if pagina is not None else "") + " ---"
-        resultado.append(f"{header}\n{d.page_content}")
-    
-    return "\n\n".join(resultado)
+        texto = d.page_content.strip()
+        if not texto:
+            continue
+        fuente = Path(str(d.metadata.get("source") or "Fuente desconocida")).name
+        pagina = d.metadata.get("page")
+        cita = f"{fuente}, Pág. {pagina + 1}" if isinstance(pagina, int) and pagina >= 0 else fuente
+        if d.metadata.get("demo"):
+            cita += " [DATOS DE DEMOSTRACIÓN]"
+        clave = (cita, texto)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        resultado.append(f"--- Fuente: {cita} ---\n{texto}")
 
+    return "\n\n".join(resultado) if resultado else "No se encontró información relevante en los documentos del proyecto."
 
 # ==============================================================================
 # 3. LISTA DE HERRAMIENTAS Y ENSAMBLADO DEL GRAFO LANGGRAPH
