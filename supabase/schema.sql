@@ -41,7 +41,9 @@ alter table public.logs enable row level security;
 alter table public.evals enable row level security;
 alter table public.metricas enable row level security;
 
--- La service_role key bypassa RLS. Estas políticas permiten lectura con anon key si se necesita.
-create policy "lectura_logs" on public.logs for select using (true);
-create policy "lectura_evals" on public.evals for select using (true);
-create policy "lectura_metricas" on public.metricas for select using (true);
+-- Se revocan políticas permisivas heredadas. Solo el backend con service_role
+-- debe consultar estos datos; nunca exponer la clave service_role al cliente.
+drop policy if exists "lectura_logs" on public.logs;
+drop policy if exists "lectura_evals" on public.evals;
+drop policy if exists "lectura_metricas" on public.metricas;
+revoke all on public.logs, public.evals, public.metricas from anon, authenticated;
