@@ -27,4 +27,4 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
-          python -m pytest -v tests/test_agent.py
+          python -m pytest -v tests/

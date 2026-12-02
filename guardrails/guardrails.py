@@ -36,9 +36,11 @@ def crear_juez():
 def _evaluar(nombre: str, prompt: str, texto: str, juez) -> tuple:
     try:
         respuesta = juez.invoke(prompt.format(texto=texto[:4000])).content.strip().lower()
-        return nombre, "true" in respuesta
+        if respuesta not in ("true", "false"):
+            raise RuntimeError(f"Respuesta inválida del guardrail: {nombre}")
+        return nombre, respuesta == "true"
     except Exception as exc:
-        return nombre, False
+        raise RuntimeError(f"No fue posible evaluar el guardrail {nombre}") from exc
 
 
 def validar_entrada(texto: str) -> Dict[str, bool]:

@@ -11,12 +11,15 @@ Ejecución:
     uvicorn api.server:app --reload --host 127.0.0.1 --port 8000
 """
 
+import os
+import secrets
 import sys
 import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -45,6 +48,18 @@ app = FastAPI(
 
 configurar_telemetria()
 tracer = trace.get_tracer("kickoff-agent")
+
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def requerir_api_key(api_key: Optional[str] = Security(api_key_header)) -> None:
+    """Cierra los endpoints protegidos si falta la configuración o la clave."""
+    esperada = os.getenv("KICKOFF_API_KEY", "")
+    if not esperada:
+        raise HTTPException(status_code=503, detail="Autenticación de API no configurada")
+    if not api_key or not secrets.compare_digest(api_key, esperada):
+        raise HTTPException(status_code=401, detail="Credenciales no válidas", headers={"WWW-Authenticate": "APIKey"})
+
 
 class AskRequest(BaseModel):
     pregunta: str
@@ -83,14 +98,17 @@ def health():
 
 
 @app.post("/ask", response_model=AskResponse)
-def ask(solicitud: AskRequest):
+def ask(solicitud: AskRequest, _: None = Depends(requerir_api_key)):
     if agent_executor is None:
         raise HTTPException(
             status_code=503,
             detail="Agente sin inicializar. Configura una API key válida."
         )
 
-    guardrails_entrada = validar_entrada(solicitud.pregunta)
+    try:
+        guardrails_entrada = validar_entrada(solicitud.pregunta)
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Validación de seguridad no disponible")
 
     if entrada_bloqueada(guardrails_entrada):
         raise HTTPException(
@@ -110,17 +128,24 @@ def ask(solicitud: AskRequest):
 
     respuesta = resultado["messages"][-1].content
 
+    try:
+        salida_aprobada = validar_salida(respuesta)
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Validación de salida no disponible")
+    if not salida_aprobada:
+        raise HTTPException(status_code=422, detail="Respuesta rechazada por validación de seguridad")
+
     return {
         "respuesta": respuesta,
         "thread_id": thread_id,
         "herramientas": _extraer_herramientas(resultado),
         "guardrails_entrada": guardrails_entrada,
-        "guardrail_salida": validar_salida(respuesta),
+        "guardrail_salida": salida_aprobada,
     }
 
 
 @app.get("/metrics")
-def metrics():
+def metrics(_: None = Depends(requerir_api_key)):
     eventos = leer_logs(limite=1000)
     ejecuciones = [e for e in eventos if e.get("tipo") == "ejecucion"]
     latencias = [e["latencia_ms"] for e in ejecuciones if e.get("latencia_ms") is not None]
@@ -152,13 +177,13 @@ def metrics():
 
 
 @app.get("/logs")
-def logs(limite: int = 1000):
+def logs(limite: int = 1000, _: None = Depends(requerir_api_key)):
     """Devuelve los eventos registrados para que n8n los cargue en Supabase."""
     return {"total": len(leer_logs(limite=limite)), "eventos": leer_logs(limite=limite)}
 
 
 @app.post("/eval")
-def evaluar(limite: int = 15):
+def evaluar(limite: int = 15, _: None = Depends(requerir_api_key)):
     if agent_executor is None:
         raise HTTPException(status_code=503, detail="Agente sin inicializar. Configura una API key válida.")
 
