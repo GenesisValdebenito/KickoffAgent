@@ -1,5 +1,6 @@
 import os
 import sys
+import uuid
 from pathlib import Path
 
 # Configurar salida estándar a UTF-8 para evitar errores de codificación en Windows (cp1252)
@@ -162,7 +163,7 @@ def inicializar_vectorstore(pdf_paths: Optional[List[str]] = None, demo: bool = 
         
     # Por defecto se inicia vacío: solo documentos realmente aportados son evidencia.
     vectorstore = Chroma(
-        collection_name="kickoff_agent_knowledge",
+        collection_name=f"kickoff_agent_knowledge_{uuid.uuid4().hex[:12]}",
         embedding_function=embeddings,
     )
     if docs:
