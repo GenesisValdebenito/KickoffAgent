@@ -526,8 +526,15 @@ def exportar_informe_multiformato(
     Returns:
         Diccionario con las rutas absolutas de los archivos generados y errores si los hubo.
     """
-    clean_stem = Path(nombre_base).stem or "dictamen_kickoff"
+    if not nombre_base or nombre_base != Path(nombre_base).name:
+        raise ValueError("El nombre del informe debe ser un archivo, no una ruta.")
+    clean_stem = Path(nombre_base).stem
+    if not re.fullmatch(r"[\\w-]{1,100}", clean_stem):
+        raise ValueError("Nombre del informe no permitido.")
     directorio_salida.mkdir(parents=True, exist_ok=True)
+    for extension in (".md", ".docx", ".pdf"):
+        if (directorio_salida / f"{clean_stem}{extension}").is_symlink():
+            raise ValueError("No se permite escribir sobre enlaces simbólicos.")
 
     fmt = formato.strip().lower()
     generar_md = fmt in ("md", "markdown", "todos", "all")
