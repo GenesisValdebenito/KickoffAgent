@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import os
 import uuid
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
@@ -12,6 +13,11 @@ LOGS_DIR.mkdir(parents=True, exist_ok=True)
 LOG_FILE = LOGS_DIR / "agent_logs.jsonl"
 
 MAX_TEXTO = 2000
+
+
+def contenido_logs_habilitado() -> bool:
+    """Opt-in explícito: por defecto no persistir consultas ni respuestas."""
+    return os.getenv("KICKOFF_LOG_CONTENT", "").lower() == "true"
 
 
 def _recortar(texto: Any) -> str:
@@ -109,16 +115,17 @@ def registrar_ejecucion(
         if not nombre and not tiene_llamadas and contenido:
             salida = _recortar(contenido)
 
+    guardar_contenido = contenido_logs_habilitado()
     registro = {
         "thread_id": thread_id,
         "ruta": _definir_ruta(herramientas),
-        "entrada": _normalizar_entrada(entrada),
+        "entrada": _normalizar_entrada(entrada) if guardar_contenido else [],
         "herramientas": herramientas,
         "chunks_recuperados": chunks,
-        "salida": salida,
+        "salida": salida if guardar_contenido else "",
         "latencia_ms": round(float(latencia_ms), 2),
         "tokens": tokens or {"prompt": 0, "completion": 0, "total": 0},
-        "error": error,
+        "error": error.split(":", 1)[0] if error else None,
     }
     registrar_evento("ejecucion", registro)
     return registro
