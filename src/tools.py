@@ -15,6 +15,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = BASE_DIR / "output"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+def _ruta_salida_segura(nombre: str, extensiones: set[str]) -> Path:
+    """Acepta solo archivos directos en output/, sin enlaces simbólicos."""
+    if not nombre or nombre != Path(nombre).name or Path(nombre).suffix.lower() not in extensiones:
+        raise ValueError("Nombre o extensión de archivo no permitidos.")
+    ruta = OUTPUT_DIR / nombre
+    if ruta.is_symlink():
+        raise ValueError("No se permiten enlaces simbólicos en output/.")
+    return ruta
+
+
 
 # ==============================================================================
 # 1. HERRAMIENTAS ARITMÉTICAS AUXILIARES (ESTILO CANÓNICO DEL CURSO)
@@ -208,9 +218,9 @@ def editar_nota_kickoff(nombre_archivo: str, nuevo_contenido: str) -> str:
     """Edita (sobrescribe) el contenido de un archivo existente en el directorio output/.
     Úsalo cuando el usuario pida modificar, actualizar o corregir un documento guardado."""
     try:
-        clean_name = Path(nombre_archivo).name
-        target_path = OUTPUT_DIR / clean_name
-        if not target_path.exists():
+        target_path = _ruta_salida_segura(nombre_archivo, {".md", ".txt"})
+        clean_name = target_path.name
+        if not target_path.is_file():
             archivos = [f.name for f in OUTPUT_DIR.iterdir() if f.is_file()]
             return f"Archivo '{clean_name}' no encontrado. Archivos disponibles: {archivos}"
         target_path.write_text(nuevo_contenido, encoding="utf-8")
@@ -234,9 +244,9 @@ def eliminar_nota_kickoff(nombre_archivo: str) -> str:
     """Elimina un archivo guardado en el directorio output/.
     Úsalo cuando el usuario pida eliminar, borrar o descartar un documento generado."""
     try:
-        clean_name = Path(nombre_archivo).name
-        target_path = OUTPUT_DIR / clean_name
-        if not target_path.exists():
+        target_path = _ruta_salida_segura(nombre_archivo, {".md", ".txt", ".pdf", ".docx"})
+        clean_name = target_path.name
+        if not target_path.is_file():
             return f"El archivo '{clean_name}' no existe en output/."
         target_path.unlink()
         return f"Archivo '{clean_name}' eliminado correctamente."
@@ -264,10 +274,8 @@ def exportar_resumen_sesion(nombre_archivo: str, contenido_resumen: str) -> str:
     Úsalo cuando el usuario pida exportar, resumir o guardar el historial de la conversación."""
     try:
         import datetime
-        clean_name = Path(nombre_archivo).name
-        if not clean_name.endswith(".md"):
-            clean_name += ".md"
-        target_path = OUTPUT_DIR / clean_name
+        clean_name = nombre_archivo if nombre_archivo.endswith(".md") else f"{nombre_archivo}.md"
+        target_path = _ruta_salida_segura(clean_name, {".md"})
         encabezado = (
             f"# Resumen de Sesión — KickoffAgent\n"
             f"_Generado el: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}_\n\n---\n\n"
