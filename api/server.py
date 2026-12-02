@@ -18,9 +18,9 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi import Depends, FastAPI, HTTPException, Security, Query
 from fastapi.security import APIKeyHeader
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
@@ -62,8 +62,8 @@ def requerir_api_key(api_key: Optional[str] = Security(api_key_header)) -> None:
 
 
 class AskRequest(BaseModel):
-    pregunta: str
-    thread_id: Optional[str] = None
+    pregunta: str = Field(min_length=1, max_length=4000)
+    thread_id: Optional[str] = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
 
 
 class AskResponse(BaseModel):
@@ -118,13 +118,17 @@ def ask(solicitud: AskRequest, _: None = Depends(requerir_api_key)):
 
     thread_id = solicitud.thread_id or f"api_{uuid.uuid4().hex[:8]}"
 
-    with tracer.start_as_current_span("kickoff-agent.ask") as span:
-        span.set_attribute("agent.thread_id", thread_id)
-
-        resultado = invocar_agente_seguro(
-            {"messages": [("user", solicitud.pregunta)]},
-            config={"configurable": {"thread_id": thread_id}},
-        )
+    try:
+        with tracer.start_as_current_span("kickoff-agent.ask") as span:
+            span.set_attribute("agent.thread_id", thread_id)
+            resultado = invocar_agente_seguro(
+                {"messages": [("user", solicitud.pregunta)]},
+                config={"configurable": {"thread_id": thread_id}},
+            )
+    except (TimeoutError, ConnectionError) as exc:
+        raise HTTPException(status_code=503, detail="Servicio del agente temporalmente no disponible") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="No fue posible completar la consulta del agente") from exc
 
     respuesta = resultado["messages"][-1].content
 
@@ -177,13 +181,13 @@ def metrics(_: None = Depends(requerir_api_key)):
 
 
 @app.get("/logs")
-def logs(limite: int = 1000, _: None = Depends(requerir_api_key)):
+def logs(limite: int = Query(default=100, ge=1, le=1000), _: None = Depends(requerir_api_key)):
     """Devuelve los eventos registrados para que n8n los cargue en Supabase."""
     return {"total": len(leer_logs(limite=limite)), "eventos": leer_logs(limite=limite)}
 
 
 @app.post("/eval")
-def evaluar(limite: int = 15, _: None = Depends(requerir_api_key)):
+def evaluar(limite: int = Query(default=15, ge=1, le=15), _: None = Depends(requerir_api_key)):
     if agent_executor is None:
         raise HTTPException(status_code=503, detail="Agente sin inicializar. Configura una API key válida.")
 
